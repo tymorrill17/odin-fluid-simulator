@@ -1,9 +1,10 @@
 struct MeshVertex
 {
     float3 position;
+    float  uv_x;
     float3 normal;
+    float  uv_y;
     float4 color;
-    float2 uv;
 };
 
 struct SceneDataGLTF {
@@ -63,8 +64,8 @@ VSOutput vertex_main(uint vertex_id : SV_VertexID) {
     output.position = mul(scene_data.proj, mul(scene_data.view, mul(push_constants.world_matrix, float4(vertex.position, 1))));
     output.normal = mul(push_constants.world_matrix, float4(vertex.normal, 0)).xyz;
     output.color = vertex.color.xyz * material_data.color_factors.xyz;
-    output.uv.x = vertex.uv.x;
-    output.uv.y = vertex.uv.y;
+    output.uv.x = vertex.uv_x;
+    output.uv.y = vertex.uv_y;
     return output;
 }
 
