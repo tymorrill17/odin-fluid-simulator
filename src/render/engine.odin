@@ -329,6 +329,9 @@ start_frame :: proc(renderer: ^Renderer) {
     } else {
         renderer.frame_time = renderer.timer.frame_time
     }
+
+    frame_render_fence := renderer.frame_render_fence[renderer.frame_index]
+    vk.WaitForFences(renderer.logical_device, 1, &frame_render_fence, true, TIMEOUT)
 }
 
 draw :: proc(renderer: ^Renderer) {
@@ -337,9 +340,7 @@ draw :: proc(renderer: ^Renderer) {
         return
     }
     frame_index := renderer.frame_index
-
     frame_render_fence := renderer.frame_render_fence[frame_index]
-    vk.WaitForFences(renderer.logical_device, 1, &frame_render_fence, true, TIMEOUT)
 
     // Cleanup old swapchains
     #reverse for &retired, i in renderer.retired_swapchains {
