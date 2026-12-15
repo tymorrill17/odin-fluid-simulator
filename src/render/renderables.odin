@@ -52,6 +52,7 @@ MaterialMetallicRoughnessInstanceGLTF :: struct {
     constants: struct {
         color_factors:          float4,
         metal_rough_factors:    float2,
+        alpha_cutoff:           f32,
     },
 
     resources: struct {
@@ -118,7 +119,7 @@ SceneGraphNode :: struct {
 
 material_metallic_roughness_instance_create :: proc(renderer: ^Renderer, gltf: MaterialMetallicRoughnessGLTF,
     color_texture, metal_rough_texture: Texture, color_factors: float4, metal_rough_factors: float2,
-    pass_type: MaterialPass) -> MaterialMetallicRoughnessInstanceGLTF {
+    alpha_cutoff: f32, pass_type: MaterialPass) -> MaterialMetallicRoughnessInstanceGLTF {
 
     material: MaterialMetallicRoughnessInstanceGLTF
 
@@ -127,6 +128,7 @@ material_metallic_roughness_instance_create :: proc(renderer: ^Renderer, gltf: M
 
     material.constants.color_factors = color_factors
     material.constants.metal_rough_factors = metal_rough_factors
+    material.constants.alpha_cutoff = alpha_cutoff
     material.resources.constants_buffer = buffer_create(renderer, size_of(material.constants), 1, { .UNIFORM_BUFFER, .TRANSFER_DST }, .GPU_ONLY_ACCESS)
     buffer_write_data(renderer, &material.resources.constants_buffer, &material.constants, size_of(material.constants))
 
@@ -454,6 +456,7 @@ load_gltf :: proc(renderer: ^Renderer, filename: string) -> LoadedGLTF {
 
     for material, i in data.materials {
         pass_type: MaterialPass = material.alpha_mode == .blend ? .transparent : .opaque
+        alpha_cutoff: f32 = material.alpha_mode == .mask ? material.alpha_cutoff : 0
 
         // Set the color and metal_rough textures to white as a default
         color_texture: Texture = g_white_texture
@@ -475,13 +478,13 @@ load_gltf :: proc(renderer: ^Renderer, filename: string) -> LoadedGLTF {
 
         gltf.materials[i] = material_metallic_roughness_instance_create(renderer, gltf.material_info, color_texture, metal_rough_texture,
             material.pbr_metallic_roughness.base_color_factor, float2{material.pbr_metallic_roughness.metallic_factor, material.pbr_metallic_roughness.roughness_factor},
-            pass_type)
+            alpha_cutoff, pass_type)
     }
 
     // Create default material (glTF spec says: white, metallic 1, roughness 1)
     default_material := &gltf.materials[len(data.materials)]
     default_material^ = material_metallic_roughness_instance_create(renderer, gltf.material_info,
-        g_white_texture, g_white_texture, { 1, 1, 1, 1 }, { 1, 1 }, .opaque)
+        g_white_texture, g_white_texture, { 1, 1, 1, 1 }, { 1, 1 }, 0, .opaque)
 
 
     // Now we load in all the meshes and store them in the mesh array

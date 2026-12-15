@@ -26,6 +26,7 @@ struct SceneDataGLTF {
 struct MaterialDataGLTF {
     float4 color_factors;
     float2 metal_rough_factors;
+    float  alpha_cutoff;
 };
 
 struct DrawPushConstants {
@@ -71,8 +72,14 @@ VSOutput vertex_main(uint vertex_id : SV_VertexID) {
 
 [shader("fragment")]
 float4 fragment_main(PSInput input) {
+    float4 texel = color_texture.Sample(input.uv);
+    // For semi-transparent textures (alpha masks)
+    // WARNING: the discard is something to flag for performance. I should consider rendering materials with alpha
+    //          masks in a separate pipeline later on if it ends up mattering
+    if (texel.a * material_data.color_factors.a < material_data.alpha_cutoff) discard;
+
     float light_value = max(dot(normalize(input.normal), normalize(scene_data.sunlight_dir.xyz)), 0.1);
-    float3 color = input.color * color_texture.Sample(input.uv).xyz;
+    float3 color = input.color * texel.rgb;
     float3 ambient = color * scene_data.ambient_color.xyz;
     return float4(light_value * scene_data.sunlight_color.w * color + ambient, 1.0);
 
