@@ -492,7 +492,6 @@ draw :: proc(renderer: ^Renderer) {
     }
 
     if renderer.capturing_primed {
-        // capture_copy_image_now(renderer)
         if renderer.recorder.screenshot_requested {
             capture_screenshot(renderer)
         }
