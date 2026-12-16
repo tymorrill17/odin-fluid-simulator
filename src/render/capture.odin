@@ -235,8 +235,8 @@ capture_frame:: proc(cmd: vk.CommandBuffer, renderer: ^Renderer) {
     // Handle the last frame's capture requests
     pending_capture := recorder.pending_captures[renderer.frame_index]
     recorder.pending_captures[renderer.frame_index] = {}
-    if pending_capture.screenshot do capture_screenshot(renderer)
-    if pending_capture.video_frame && recorder.recording do capture_send_recorded_image(renderer)
+    if pending_capture.screenshot do capture_screenshot(renderer, pending_capture.extent)
+    if pending_capture.video_frame && recorder.recording do capture_send_recorded_image(renderer, pending_capture.extent)
 
     // Record the current frame's capture requests
     capture_copy_image(cmd, renderer)

@@ -150,7 +150,7 @@ main :: proc() {
     last_config_save := time.tick_now()
 
     camera_controller := render.camera_controller_create()
-    camera_controller.position = {0, 0, 7}
+    camera_controller.position = {0, 0, 0}
     camera_controller.move_speed = camera_control_config.move_speed
     camera_controller.look_sensitivity = camera_control_config.look_sensitivity
     camera_controller.orbit_distance = 7
@@ -332,7 +332,7 @@ main :: proc() {
         // default lighting parameters
         global_scene_data.ambient_color = .1
         global_scene_data.sunlight_color = 1
-        global_scene_data.sunlight_dir = { 0.5, 1, 0.3, 1 }
+        // global_scene_data.sunlight_dir = { 0.5, 1, 0.3, 1 }
 
         render.buffer_write_data_at_index(&r, &global_scene_buffer, rawptr(&global_scene_data), r.frame_index) // Update at the right index for this frame
 

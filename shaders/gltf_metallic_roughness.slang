@@ -78,7 +78,7 @@ float4 fragment_main(PSInput input) {
     //          masks in a separate pipeline later on if it ends up mattering
     if (texel.a * material_data.color_factors.a < material_data.alpha_cutoff) discard;
 
-    float light_value = max(dot(normalize(input.normal), normalize(scene_data.sunlight_dir.xyz)), 0.1);
+    float light_value = max(dot(-normalize(input.normal), normalize(scene_data.sunlight_dir.xyz)), 0.1);
     float3 color = input.color * texel.rgb;
     float3 ambient = color * scene_data.ambient_color.xyz;
     return float4(light_value * scene_data.sunlight_color.w * color + ambient, 1.0);
