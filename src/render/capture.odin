@@ -15,13 +15,20 @@ CAPTURE_DIR :: #config(CAPTURE_DIR, ".")
 NUM_CHANNELS :: 4
 g_ffmpeg_quality: i32 = 20
 
+PendingCapture :: struct {
+    extent:      [2]u32,
+    screenshot:  bool,
+    video_frame: bool,
+}
+
 Recorder :: struct {
-    process:                os.Process,
-    pipe:                   ^os.File,
-    framerate:              i32,
-    recording:              bool,
-    screenshot_requested:   bool,
-    capture_buffers:        []Buffer,
+    process:              os.Process,
+    pipe:                 ^os.File,
+    framerate:            i32,
+    recording:            bool,
+    screenshot_requested: bool,
+    capture_buffers:      []Buffer,
+    pending_captures:     []PendingCapture
 }
 
 recorder_initialize :: proc(renderer: ^Renderer, recorder: ^Recorder) {
@@ -31,6 +38,7 @@ recorder_initialize :: proc(renderer: ^Renderer, recorder: ^Recorder) {
         framerate = renderer.window.glfw_mode.refresh_rate, // By default
     }
     recorder.capture_buffers = make([]Buffer, renderer.frames_in_flight)
+    recorder.pending_captures = make([]PendingCapture, renderer.frames_in_flight)
     buffer_size := image_get_size(renderer.draw_image)
     for &buffer in recorder.capture_buffers {
         buffer = buffer_create(renderer, buffer_size, 1, { .TRANSFER_DST }, .CPU_READ)
@@ -42,6 +50,7 @@ recorder_destroy :: proc(renderer: ^Renderer, recorder: ^Recorder) {
         buffer_destroy(renderer, &buffer)
     }
     delete(recorder.capture_buffers)
+    delete(recorder.pending_captures)
     recorder^ = {}
 }
 
@@ -62,31 +71,28 @@ capture_get_output_filename :: proc(filename: string, extension: string, allocat
 }
 
 capture_request_screenshot :: proc(renderer: ^Renderer) {
-    if !renderer.capturing_primed do return
     renderer.recorder.screenshot_requested = true
 }
 
-// Map the capture_buffer memory and write the contents to a .png file. capture_buffer must not be in UNKNOWN layout.
-// Either transition it before this call or call capture_copy_image()
-capture_screenshot :: proc(renderer: ^Renderer) {
-    if !renderer.capturing_primed do return
-
+@(private="file")
+capture_screenshot :: proc(renderer: ^Renderer, extent: [2]u32) {
     capture_buffer := &renderer.recorder.capture_buffers[renderer.frame_index]
 
     filename             := capture_get_output_filename("screenshot", ".png", context.temp_allocator)
     complete_filepath, _ := filepath.join({CAPTURE_DIR, filename}, context.temp_allocator)
     complete_filepath_c  := strings.clone_to_cstring(complete_filepath, context.temp_allocator)
 
-    stbi.write_png(complete_filepath_c, i32(renderer.draw_extent.width), i32(renderer.draw_extent.height), NUM_CHANNELS, capture_buffer.data_ptr, 0)
+    stbi.write_png(complete_filepath_c, i32(extent.x), i32(extent.y), NUM_CHANNELS, capture_buffer.data_ptr, 0)
     log.infof("Saved screenshot: %s", filename)
-    renderer.recorder.screenshot_requested = false
 
     free_all(context.temp_allocator)
 }
 
-@(private)
+@(private="file")
 capture_copy_image :: proc(cmd: vk.CommandBuffer, renderer: ^Renderer) {
     recorder := &renderer.recorder
+    if !recorder.screenshot_requested && !recorder.recording do return
+
     draw_image := &renderer.draw_image
     capture_buffer := recorder.capture_buffers[renderer.frame_index]
 
@@ -103,11 +109,19 @@ capture_copy_image :: proc(cmd: vk.CommandBuffer, renderer: ^Renderer) {
         },
     }
     vk.CmdCopyImageToBuffer(cmd, draw_image.handle, draw_image.layout, capture_buffer.handle, 1, &copy_info)
+
+    recorder.pending_captures[renderer.frame_index] = {
+        extent      = { renderer.draw_extent.width, renderer.draw_extent.height },
+        screenshot  = recorder.screenshot_requested,
+        video_frame = recorder.recording
+    }
+
+    renderer.recorder.screenshot_requested = false
 }
 
 // Initialize the ffmpeg process
 capture_start_recording :: proc(renderer: ^Renderer) {
-    if !renderer.capturing_primed || renderer.recorder.recording do return
+    if renderer.recorder.recording do return
 
     recorder := &renderer.recorder
     resolution := fmt.aprintf("%dx%d", renderer.draw_extent.width, renderer.draw_extent.height, allocator=context.temp_allocator)
@@ -128,6 +142,7 @@ capture_start_recording :: proc(renderer: ^Renderer) {
         "-i", "-",
 
         "-c:v", "libx264",
+        // "-preset", "fast",
         "-crf", quality, // Quality level
 
         // "-vf", "scale=out_color_matrix=bt709:out_range=tv",
@@ -170,7 +185,7 @@ capture_start_recording :: proc(renderer: ^Renderer) {
 }
 
 capture_end_recording :: proc(renderer: ^Renderer) {
-    if !renderer.recorder.recording || !renderer.capturing_primed do return
+    if !renderer.recorder.recording do return
 
     recorder := &renderer.recorder
     renderer.recorder.recording = false
@@ -191,13 +206,11 @@ capture_end_recording :: proc(renderer: ^Renderer) {
     log.infof("Recording Ended.")
 }
 
-@(private)
-capture_send_recorded_image :: proc(renderer: ^Renderer) {
-    if !renderer.capturing_primed do return
-
+@(private="file")
+capture_send_recorded_image :: proc(renderer: ^Renderer, extent: [2]u32) {
     recorder := &renderer.recorder
     capture_buffer := &renderer.recorder.capture_buffers[renderer.frame_index]
-    capture_extent: [2]u32 = { renderer.draw_extent.width, renderer.draw_extent.height }
+    capture_extent: [2]u32 = extent
 
     total_bytes := int(capture_extent.x * capture_extent.y * NUM_CHANNELS)
     image_data_ptr := mem.slice_ptr((^u8)(capture_buffer.data_ptr), total_bytes)
@@ -213,4 +226,18 @@ capture_send_recorded_image :: proc(renderer: ^Renderer) {
         }
         written += bytes_written
     }
+}
+
+@(private)
+capture_frame:: proc(cmd: vk.CommandBuffer, renderer: ^Renderer) {
+    recorder := &renderer.recorder
+
+    // Handle the last frame's capture requests
+    pending_capture := recorder.pending_captures[renderer.frame_index]
+    recorder.pending_captures[renderer.frame_index] = {}
+    if pending_capture.screenshot do capture_screenshot(renderer)
+    if pending_capture.video_frame && recorder.recording do capture_send_recorded_image(renderer)
+
+    // Record the current frame's capture requests
+    capture_copy_image(cmd, renderer)
 }

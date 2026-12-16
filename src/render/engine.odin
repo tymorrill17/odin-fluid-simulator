@@ -130,7 +130,6 @@ Renderer :: struct {
     draw_gui:                   bool,
     clear_draw_image:           bool,
 
-    capturing_primed:           bool,
     recorder:                   Recorder,
 
     timer:                      Timer,
@@ -241,7 +240,6 @@ renderer_initialize :: proc(renderer: ^Renderer, renderer_cfg: RendererConfig) {
     renderer.input_manager = input_manager_create(&renderer.window)
 
     // Create a buffer to copy the draw image to for capturing screenshots
-    renderer.capturing_primed = false
     recorder_initialize(renderer, &renderer.recorder)
     // initialize the debug gui
     gui_initialize(renderer)
@@ -480,7 +478,10 @@ draw :: proc(renderer: ^Renderer) {
     image_transition(cmd, &renderer.draw_image, .TRANSFER_SRC_OPTIMAL)
     image_transition(cmd, current_swapchain_image, .TRANSFER_DST_OPTIMAL) // Swapchain image needs to be transitioned to a transfer destination layout
     image_copy_subimage(cmd, renderer.draw_image, renderer.draw_extent, current_swapchain_image^, renderer.draw_extent)
-    if renderer.capturing_primed do capture_copy_image(cmd, renderer)
+
+    // Take a screenshot or send recording if requested. This records relevant copy commands into the current command buffer and actually
+    // saves the screenshot or pipes it to ffmpeg from any previous frames
+    capture_frame(cmd, renderer)
 
     gui_draw(renderer)
 
@@ -489,16 +490,6 @@ draw :: proc(renderer: ^Renderer) {
 
     if vk.EndCommandBuffer(cmd) != .SUCCESS {
         log.panic("Failed to end the draw command buffer!")
-    }
-
-    if renderer.capturing_primed {
-        if renderer.recorder.screenshot_requested {
-            capture_screenshot(renderer)
-        }
-        if renderer.recorder.recording {
-            // Send the capture_image to the ffmpeg process
-            capture_send_recorded_image(renderer)
-        }
     }
 
     present_queue := renderer.queues[.present]
