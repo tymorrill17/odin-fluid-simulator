@@ -3,6 +3,7 @@ package render
 import "vendor:glfw"
 import "core:log"
 import "core:math"
+import "core:os"
 
 Window :: struct {
     glfw_window:            glfw.WindowHandle,
@@ -38,8 +39,12 @@ window_create :: proc(width, height: i32, name: cstring) -> Window {
     window.minimized    = false
 
     when ODIN_OS == .Linux {
-        // glfw.InitHint(glfw.PLATFORM, glfw.PLATFORM_X11)
-        glfw.InitHint(glfw.PLATFORM, glfw.PLATFORM_WAYLAND)
+        // RenderDoc can't capture Wayland surfaces, so fall back to X11 when it injects its layer.
+        if os.get_env("ENABLE_VULKAN_RENDERDOC_CAPTURE", context.temp_allocator) == "1" {
+            glfw.InitHint(glfw.PLATFORM, glfw.PLATFORM_X11)
+        } else {
+            glfw.InitHint(glfw.PLATFORM, glfw.PLATFORM_WAYLAND)
+        }
     }
     when ODIN_OS == .Windows {
         glfw.InitHint(glfw.PLATFORM, glfw.PLATFORM_WIN32)

@@ -321,12 +321,7 @@ start_frame :: proc(renderer: ^Renderer) {
     input_update(&renderer.input_manager, renderer)
     gui_start_frame()
     timer_update(&renderer.timer)
-
-    if renderer.recorder.recording && renderer.recorder.framerate > 0 {
-        renderer.frame_time = 1.0 / f32(renderer.recorder.framerate)
-    } else {
-        renderer.frame_time = renderer.timer.frame_time
-    }
+    renderer.frame_time = renderer.timer.frame_time
 
     frame_render_fence := renderer.frame_render_fence[renderer.frame_index]
     vk.WaitForFences(renderer.logical_device, 1, &frame_render_fence, true, TIMEOUT)

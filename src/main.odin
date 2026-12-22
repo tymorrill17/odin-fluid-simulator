@@ -255,7 +255,7 @@ main :: proc() {
 
         imgui.SetNextWindowPos({ 10, 10 }, .FirstUseEver)
         imgui.SetNextWindowSize({ 380, 700 }, .FirstUseEver)
-        if imgui.Begin("Fluid Simulator") {
+        if imgui.Begin("Configuration") {
             imgui.Text("FPS: %f", r.timer.fps)
             imgui.Text("Frame Time: %f", r.timer.avg_frame_time)
             // if imgui.Button("Start") do fluidsim_particle_system.motion.started = true
